@@ -2613,7 +2613,7 @@ let score = 0;
 let scoreCloudReady = false;
 const localScoreKey = uid => "gangmoopping_score_" + uid;
 const localProfileKey = uid => "gangmoopping_profile_" + uid;
-function showScore(){ $("scoreValue").textContent = String(score); }
+function showScore(){ const _el = $("scoreValue"); if(_el) _el.textContent = String(score); }
 function loadLocalScore(user){
   let saved = 0;
   try { saved = Number(localStorage.getItem(localScoreKey(user.uid)) || 0); } catch(_) {}
@@ -2790,7 +2790,7 @@ function renderUser(user){
   setAvatar(saved, logged ? shownName.trim().charAt(0).toUpperCase() : "👤");
 }
 
-$("scoreAdd").onclick = async () => {
+if($("scoreAdd")) $("scoreAdd").onclick = async () => {
   if(!currentUser) return;
   score += 1;
   try { localStorage.setItem(localScoreKey(currentUser.uid), String(score)); } catch(_) {}
@@ -4120,8 +4120,7 @@ html.fish-fullscreen,html.fish-fullscreen body{width:100%!important;height:100%!
 </script>
 
 
-<script id="report-bug-system">
-(()=>{
+<script id="report-bug-system">(()=>{
   const $ = id => document.getElementById(id);
   const btn = $('reportBugBtn');
   const menu = $('reportBugMenu');
@@ -4129,10 +4128,6 @@ html.fish-fullscreen,html.fish-fullscreen body{width:100%!important;height:100%!
   const sendBtn = $('reportBugSend');
   const status = $('reportBugStatus');
   if(!btn || !menu) return;
-
-  const ADMIN_ROOM_ID = 'admin_reports_room';
-  const ADMIN_ROOM_CODE = 'ADMINROOM';
-  const ADMIN_ROOM_NAME = 'ห้องแอดมิน · รายงานปัญหา';
 
   function setStatus(msg){ if(status) status.textContent = msg || ''; }
   function closeMenu(){ menu.classList.remove('open'); menu.hidden = true; }
@@ -4143,7 +4138,6 @@ html.fish-fullscreen,html.fish-fullscreen body{width:100%!important;height:100%!
     setStatus('');
     setTimeout(()=> input?.focus(), 50);
   }
-
   btn.addEventListener('click', e=>{
     e.preventDefault();
     e.stopPropagation();
@@ -4157,92 +4151,67 @@ html.fish-fullscreen,html.fish-fullscreen body{width:100%!important;height:100%!
   });
   menu.addEventListener('click', e=> e.stopPropagation());
 
-  function fs(){
-    return window.gmpFs || null;
-  }
-  function user(){
-    return window.currentUser || null;
-  }
-
-  async function ensureAdminRoom(){
-    const F = fs();
-    const u = user();
-    if(!F || !window.db) throw new Error('ระบบยังไม่พร้อม');
-    const ref = F.doc(window.db, 'chatRooms', ADMIN_ROOM_ID);
-    const snap = await F.getDoc(ref);
-    if(snap.exists()) return ADMIN_ROOM_ID;
-    await F.setDoc(ref, {
-      name: ADMIN_ROOM_NAME,
-      code: ADMIN_ROOM_CODE,
-      ownerUid: u ? u.uid : 'system',
-      ownerName: 'ระบบรายงานปัญหา',
-      members: u ? [u.uid] : [],
-      inviteEnabled: false,
-      isAdminReports: true,
-      createdAt: F.serverTimestamp(),
-      updatedAt: F.serverTimestamp()
-    }, { merge: true });
-    return ADMIN_ROOM_ID;
+  function getActivePage(){
+    const active = document.querySelector('#siteApp .page.active');
+    const raw = active && active.id ? active.id.replace(/^page-/, '') : 'home';
+    return (raw || 'home').slice(0, 40);
   }
 
   sendBtn?.addEventListener('click', async ()=>{
     const textValue = (input?.value || '').trim();
-    if(!textValue){ setStatus('กรุณาพิมพ์รายละเอียดปัญหา'); return; }
-    const u = user();
-    if(!u){ setStatus('กรุณาลงชื่อเข้าใช้ Google ก่อนส่งรายงาน'); return; }
-    const F = fs();
-    if(!F || !window.db){ setStatus('ระบบยังโหลดไม่ครบ รอสักครู่แล้วลองใหม่'); return; }
+    if(textValue.length < 5){
+      setStatus('กรุณาอธิบายปัญหาอย่างน้อย 5 ตัวอักษร');
+      return;
+    }
+    if(textValue.length > 1500){
+      setStatus('ข้อความยาวเกินกำหนด (สูงสุด 1,500 ตัวอักษร)');
+      return;
+    }
+    const u = window.currentUser || null;
+    if(!u){
+      setStatus('กรุณาลงชื่อเข้าใช้ Google ก่อนส่งรายงานปัญหา');
+      return;
+    }
+    const F = window.gmpFs || null;
+    if(!F || !window.db){
+      setStatus('ระบบยังโหลดไม่ครบ รอสักครู่แล้วลองใหม่');
+      return;
+    }
     sendBtn.disabled = true;
-    setStatus('กำลังส่ง…');
+    setStatus('กำลังส่งรายงาน…');
     try{
-      const roomId = await ensureAdminRoom();
-      try{
-        await F.updateDoc(F.doc(window.db, 'chatRooms', roomId), {
-          members: F.arrayUnion(u.uid),
-          updatedAt: F.serverTimestamp()
-        });
-      }catch(_){}
-
       const prof = window.cloudProfile || {};
-      const name = (typeof window.chatName === 'function' ? window.chatName() : null)
-        || prof.displayName || u.displayName || (u.email && u.email.split('@')[0]) || 'ผู้ใช้';
-      const photo = prof.photoURL || u.photoURL || null;
-
-      await F.addDoc(F.collection(window.db, 'chatRooms', roomId, 'messages'), {
-        uid: u.uid,
-        name,
-        text: '🐞 รายงานปัญหา:\n' + textValue,
-        photoURL: photo,
-        isReport: true,
-        createdAt: F.serverTimestamp()
-      });
+      const name = String(
+        (typeof window.chatName === 'function' ? window.chatName() : '') ||
+        prof.displayName || u.displayName || (u.email && u.email.split('@')[0]) || 'สมาชิก'
+      ).trim().slice(0, 60) || 'สมาชิก';
 
       await F.addDoc(F.collection(window.db, 'siteReports'), {
-        uid: u.uid,
-        name,
-        photoURL: photo,
-        text: textValue,
-        page: location.href,
-        userAgent: navigator.userAgent || '',
-        createdAt: F.serverTimestamp()
+        reporterUid: u.uid,
+        reporterName: name,
+        category: 'bug',
+        page: getActivePage(),
+        message: textValue,
+        status: 'open',
+        createdAt: F.serverTimestamp(),
+        updatedAt: F.serverTimestamp()
       });
-
       if(input) input.value = '';
-      setStatus('ส่งรายงานแล้ว เข้าห้องแอดมินเรียบร้อย');
+      setStatus('ส่งรายงานเรียบร้อยแล้ว ผู้ดูแลระบบจะตรวจสอบให้ครับ');
       setTimeout(closeMenu, 1200);
     }catch(err){
       console.warn('report send', err);
       const s = String(err && (err.code || err.message) || '');
-      if(/permission|insufficient|PERMISSION/i.test(s))
-        setStatus('ส่งรายงานไม่สำเร็จ กรุณาลองใหม่อีกครั้งหรือตรวจสอบการเชื่อมต่ออินเทอร์เน็ต');
-      else
+      if(/permission|insufficient|PERMISSION/i.test(s)){
+        setStatus('ส่งรายงานไม่สำเร็จ กรุณาเข้าสู่ระบบด้วย Google แล้วลองใหม่อีกครั้ง');
+      }else{
         setStatus('ส่งไม่ได้: ' + (err && err.message ? String(err.message).slice(0,100) : 'ไม่ทราบสาเหตุ'));
+      }
     }finally{
       sendBtn.disabled = false;
     }
   });
-})();
-</script>
+})();</script>
 
 
 <script id="gmp-game-auth-hide-and-landing-fix">
@@ -5456,8 +5425,6 @@ window.addEventListener('hashchange',()=>{if(!/^#?in$/.test(location.hash)){clos
     const name = $('profileMenuName')?.textContent || 'ผู้มาเยือน';
     const hu = $('homeUserStat');
     if (hu) hu.textContent = isLogged ? name : 'ผู้มาเยือน (Guest)';
-    const hs = $('homeScoreStat');
-    if (hs) hs.textContent = ($('scoreValue')?.textContent || '0') + ' คะแนน';
     const hf = $('homeFishStat');
     if (hf) {
       try {
@@ -5664,29 +5631,66 @@ window.addEventListener('hashchange',()=>{if(!/^#?in$/.test(location.hash)){clos
   });
 })();
 </script>
-<script id="gmp-auth-label-fix">
-(function(){
+<script id="gmp-round2-runtime">(function(){
+  function unlockIntro(){
+    var loader = document.getElementById('entryLoader');
+    if (loader) {
+      loader.classList.remove('show', 'is-mlbb-running', 'mlbb-animate');
+      loader.classList.add('leaving');
+      loader.style.pointerEvents = 'none';
+      setTimeout(function(){
+        loader.style.display = 'none';
+        loader.setAttribute('aria-hidden', 'true');
+      }, 280);
+    }
+    var root = document.documentElement;
+    var isGuest = localStorage.getItem('gangmoopping_guest_mode') === '1';
+    var hasUser = !!(root.classList.contains('logged') || window.currentUser);
+    if (hasUser || isGuest) {
+      root.classList.add('in');
+    }
+  }
+  document.addEventListener('click', function(ev){
+    var el = ev.target;
+    if (el && el.closest && el.closest('#entryLoader')) {
+      unlockIntro();
+      return;
+    }
+    var btn = el && el.closest ? el.closest('#guestExit') : null;
+    if (btn) {
+      var isGuest = localStorage.getItem('gangmoopping_guest_mode') === '1';
+      var hasUser = !!(document.documentElement.classList.contains('logged') || window.currentUser);
+      if (hasUser && !isGuest) {
+        var realOut = document.getElementById('signOutBtn');
+        if (realOut) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          realOut.click();
+        }
+      }
+    }
+  }, true);
+  setTimeout(unlockIntro, 3200);
+
   function syncGuestExitLabel(){
     var isGuest = localStorage.getItem('gangmoopping_guest_mode') === '1';
     var exitBtn = document.getElementById('guestExit');
-    var googleBtn = document.getElementById('navGoogleLogin') || document.querySelector('[data-google-login]');
-    var hasUser = !!(window.firebaseUser || window.currentUser || (window.auth && window.auth.currentUser));
-    if (exitBtn) {
-      if (hasUser && !isGuest) {
-        exitBtn.textContent = 'ออกจากระบบ';
-        exitBtn.style.display = '';
-        if (googleBtn) googleBtn.style.display = 'none';
-      } else if (isGuest) {
-        exitBtn.textContent = 'ออกจากโหมดผู้มาเยือน';
-        exitBtn.style.display = '';
-        if (googleBtn) googleBtn.style.display = '';
-      } else {
-        exitBtn.style.display = 'none';
-        if (googleBtn) googleBtn.style.display = '';
-      }
+    var googleBtn = document.getElementById('openSignIn');
+    var hasUser = !!(document.documentElement.classList.contains('logged') || window.currentUser);
+    if (!exitBtn) return;
+    if (hasUser && !isGuest) {
+      exitBtn.textContent = 'ออกจากระบบ';
+      exitBtn.style.display = '';
+      if (googleBtn) googleBtn.style.display = 'none';
+    } else if (isGuest) {
+      exitBtn.textContent = 'ออกจากโหมดผู้มาเยือน';
+      exitBtn.style.display = '';
+      if (googleBtn) googleBtn.style.display = '';
+    } else {
+      exitBtn.style.display = 'none';
+      if (googleBtn) googleBtn.style.display = '';
     }
   }
   window.addEventListener('load', syncGuestExitLabel);
-  setInterval(syncGuestExitLabel, 800);
-})();
-</script></body></html>
+  setInterval(syncGuestExitLabel, 600);
+})();</script></body></html>
